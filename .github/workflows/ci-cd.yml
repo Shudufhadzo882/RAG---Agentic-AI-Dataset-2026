@@ -1,0 +1,70 @@
+name: RAG Platform CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-and-lint:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v5
+      with:
+        python-name: '3.11'
+        cache: 'pip'
+
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        pip install flake8 black
+
+    - name: Lint with black
+      run: |
+        # Format check - verify code formatting standards
+        black --check backend/
+
+    - name: Lint with flake8
+      run: |
+        # Check for syntax errors and undefined names
+        flake8 backend/ --count --select=E9,F63,F7,F82 --show-source --statistics
+
+    - name: Run Unit Tests
+      run: |
+        # Run test suite verifying vector store and agent reasoning
+        python -m unittest discover -s backend/tests
+
+  build-and-package:
+    needs: test-and-lint
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v3
+
+    - name: Build Docker Image
+      uses: docker/build-push-action@v5
+      with:
+        context: .
+        file: ./Dockerfile
+        push: false # Do not push on PR, only build to verify correctness
+        tags: gcr.io/enterprise-ai-platform/agentic-rag:latest
+        cache-from: type=gha
+        cache-to: type=gha,mode=max
+
+    - name: Run Image Vulnerability Scan (Trivy)
+      uses: aquasecurity/trivy-action@master
+      with:
+        image-ref: 'gcr.io/enterprise-ai-platform/agentic-rag:latest'
+        format: 'table'
+        exit-code: '1' # Fail the build if critical vulnerabilities are found
+        ignore-unfixed: true
+        severity: 'CRITICAL,HIGH'

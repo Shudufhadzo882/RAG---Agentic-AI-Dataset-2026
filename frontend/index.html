@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agentic RAG & GenAI Ops Dashboard</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,100..1000;1,9..40,100..1000&family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Apache ECharts -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts/dist/echarts.min.js"></script>
+    
+    <!-- Link CSS -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        
+        <!-- Header -->
+        <header class="app-header">
+            <div class="header-title">
+                <h1>Agentic RAG Platform</h1>
+                <span class="subtitle">GenAI Ops & Multi-Step Agent Orchestration</span>
+            </div>
+            
+            <div class="header-controls">
+                <div class="mode-indicator">
+                    <span class="label">System Mode:</span>
+                    <span id="systemModeBadge" class="badge badge-sim">Simulated</span>
+                </div>
+                
+                <button id="toggleModeBtn" class="btn btn-secondary flex-center gap-1.5" title="Toggle between local simulation and real LLM (requires GEMINI_API_KEY)">
+                    <i data-lucide="cpu"></i>
+                    <span>Use Real LLM</span>
+                </button>
+                
+                <button id="themeToggleBtn" class="btn-icon" title="Toggle Light/Dark Mode">
+                    <i data-lucide="moon" id="themeIcon"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- KPI Cards Grid -->
+        <section class="kpi-grid">
+            <div class="kpi-card">
+                <div class="kpi-icon text-blue"><i data-lucide="message-square"></i></div>
+                <div class="kpi-content">
+                    <span class="kpi-label">Total Queries</span>
+                    <h2 class="kpi-value" id="kpiTotalQueries">0</h2>
+                </div>
+            </div>
+            
+            <div class="kpi-card">
+                <div class="kpi-icon text-emerald"><i data-lucide="shield-check"></i></div>
+                <div class="kpi-content">
+                    <span class="kpi-label">Router F1-Score</span>
+                    <h2 class="kpi-value" id="kpiRouterF1">0.0%</h2>
+                </div>
+            </div>
+            
+            <div class="kpi-card">
+                <div class="kpi-icon text-amber"><i data-lucide="zap"></i></div>
+                <div class="kpi-content">
+                    <span class="kpi-label">Avg Latency</span>
+                    <h2 class="kpi-value" id="kpiAvgLatency">0ms</h2>
+                </div>
+            </div>
+            
+            <div class="kpi-card">
+                <div class="kpi-icon text-rose"><i data-lucide="dollar-sign"></i></div>
+                <div class="kpi-content">
+                    <span class="kpi-label">Accumulated Cost</span>
+                    <h2 class="kpi-value" id="kpiTotalCost">$0.0000</h2>
+                </div>
+            </div>
+        </section>
+
+        <!-- Main Content Grid -->
+        <main class="main-layout">
+            
+            <!-- Left Panel: Interactive Agent Console -->
+            <section class="panel-card w-large">
+                <div class="panel-header">
+                    <div class="panel-tabs">
+                        <button class="tab-btn active" data-tab="ask-agent-tab">Ask Agent</button>
+                        <button class="tab-btn" data-tab="dataset-tab">Corpus Explorer</button>
+                    </div>
+                </div>
+                
+                <div class="panel-body">
+                    <!-- Tab 1: Ask Agent -->
+                    <div id="ask-agent-tab" class="tab-content active">
+                        <form id="queryForm" class="query-form">
+                            <div class="form-group">
+                                <label for="userQueryInput">User Query / Question</label>
+                                <textarea id="userQueryInput" placeholder="e.g., When did Beyonce start becoming popular?" required rows="2"></textarea>
+                            </div>
+                            
+                            <div class="form-row">
+                                <div class="form-group flex-1">
+                                    <label for="retrievalModeSelect">Context Retrieval Mode</label>
+                                    <select id="retrievalModeSelect">
+                                        <option value="retrieved">Vector Search (Retrieve from 3,601 corpus paragraphs)</option>
+                                        <option value="provided">Direct Context (Ggrounded QA / evaluate specific text)</option>
+                                    </select>
+                                </div>
+                                <button type="submit" id="submitQueryBtn" class="btn btn-primary flex-center gap-1.5 self-end">
+                                    <i data-lucide="send"></i>
+                                    <span>Submit Query</span>
+                                </button>
+                            </div>
+                            
+                            <div class="form-group hidden" id="providedContextGroup">
+                                <label for="providedContextInput">Manual Context Paragraph</label>
+                                <textarea id="providedContextInput" placeholder="Enter paragraph context to ground the answer on..." rows="4"></textarea>
+                            </div>
+                        </form>
+                        
+                        <!-- Agent Console Display -->
+                        <div class="console-box" id="agentConsoleBox">
+                            <div class="console-empty">
+                                <i data-lucide="terminal" class="empty-icon"></i>
+                                <p>Submit a query to see the multi-step agent orchestration reasoning logs in real time...</p>
+                            </div>
+                            
+                            <!-- Logs (populated dynamically) -->
+                            <div class="console-logs hidden" id="consoleLogs">
+                                <div class="console-header-row">
+                                    <span class="console-title font-mono"><i data-lucide="terminal" class="icon-inline"></i> agent_orchestrator_logs</span>
+                                    <span class="console-timer font-mono" id="consoleDuration">0.00s</span>
+                                </div>
+                                
+                                <div class="retrieved-context-box font-mono hidden" id="consoleContextBox">
+                                    <span class="box-label">RETRIEVED CONTEXT (Unit-normalized Vector Search)</span>
+                                    <p id="consoleContextText"></p>
+                                </div>
+                                
+                                <div class="steps-flow" id="consoleStepsContainer">
+                                    <!-- Dynamic Steps -->
+                                </div>
+                                
+                                <div class="final-answer-box font-mono" id="consoleAnswerBox">
+                                    <span class="box-label">FINAL SYNTHESIZED ANSWER</span>
+                                    <h3 id="consoleAnswerText"></h3>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Tab 2: Corpus Stats -->
+                    <div id="dataset-tab" class="tab-content">
+                        <div class="dataset-stats-grid">
+                            <div class="summary-stat-box">
+                                <span class="box-label">Corpus Size</span>
+                                <h3 id="summaryTotalRecords">0</h3>
+                                <span class="box-desc">Total Q&A pairs (SQuAD v2)</span>
+                            </div>
+                            <div class="summary-stat-box">
+                                <span class="box-label">Unique Contexts</span>
+                                <h3 id="summaryUniqueContexts">0</h3>
+                                <span class="box-desc">Unique paragraphs in index</span>
+                            </div>
+                            <div class="summary-stat-box">
+                                <span class="box-label">Answerable</span>
+                                <h3 id="summaryAnswerable">0</h3>
+                                <span class="box-desc">Context-grounded questions</span>
+                            </div>
+                            <div class="summary-stat-box">
+                                <span class="box-label">Unanswerable</span>
+                                <h3 id="summaryUnanswerable">0</h3>
+                                <span class="box-desc">Designed routing negatives</span>
+                            </div>
+                        </div>
+                        <div class="chart-container-row">
+                            <div class="chart-card">
+                                <h3>Data Category Distribution</h3>
+                                <div id="datasetDistributionChart" class="echart-box"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            
+            <!-- Right Panel: GenAI Ops & Evaluation Control -->
+            <section class="panel-card w-small">
+                <div class="panel-header">
+                    <div class="panel-tabs">
+                        <button class="tab-btn active" data-tab="metrics-tab">GenAI Ops Monitor</button>
+                        <button class="tab-btn" data-tab="eval-tab">Evaluation Runner</button>
+                    </div>
+                </div>
+                
+                <div class="panel-body">
+                    <!-- Tab 1: GenAI Ops Charts -->
+                    <div id="metrics-tab" class="tab-content active">
+                        <div class="metrics-charts-flow">
+                            <div class="chart-card">
+                                <h3>Latency & Cost Performance</h3>
+                                <div id="latencyCostChart" class="echart-box"></div>
+                            </div>
+                            
+                            <div class="chart-card">
+                                <h3>Router Precision & Recall</h3>
+                                <div id="routerMetricsChart" class="echart-box"></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Tab 2: Evaluation Benchmarks -->
+                    <div id="eval-tab" class="tab-content">
+                        <div class="eval-controls">
+                            <div class="form-group flex-1">
+                                <label for="evalSampleSize">Evaluation Sample Size</label>
+                                <select id="evalSampleSize">
+                                    <option value="10">10 samples (Fast preview)</option>
+                                    <option value="50" selected>50 samples (Standard evaluation)</option>
+                                    <option value="100">100 samples (High confidence)</option>
+                                    <option value="200">200 samples (Stress testing)</option>
+                                </select>
+                            </div>
+                            <button id="runEvalBtn" class="btn btn-primary flex-center gap-1.5">
+                                <i data-lucide="play-circle"></i>
+                                <span>Run Benchmark</span>
+                            </button>
+                        </div>
+                        
+                        <!-- Progress bar -->
+                        <div class="eval-progress-container hidden" id="evalProgressBox">
+                            <div class="flex-between text-xs font-mono mb-1">
+                                <span>Benchmarking agentic workflow...</span>
+                                <span id="evalProgressPercent">0%</span>
+                            </div>
+                            <div class="progress-track">
+                                <div class="progress-bar" id="evalProgressBar" style="width: 0%;"></div>
+                            </div>
+                        </div>
+                        
+                        <!-- Evaluation Results Summary -->
+                        <div class="eval-summary-results hidden" id="evalSummaryResults">
+                            <h3 class="section-title">Benchmark Results</h3>
+                            <div class="results-kpi-grid">
+                                <div class="r-kpi">
+                                    <span class="r-label">Accuracy</span>
+                                    <span class="r-val" id="evalAccuracy">0%</span>
+                                </div>
+                                <div class="r-kpi">
+                                    <span class="r-label">Routing F1</span>
+                                    <span class="r-val" id="evalF1">0.00</span>
+                                </div>
+                                <div class="r-kpi">
+                                    <span class="r-label">Hallucinations</span>
+                                    <span class="r-val" id="evalHallucination">0.0%</span>
+                                </div>
+                            </div>
+                            
+                            <div class="confusion-matrix-box">
+                                <h4>Answerability Router Confusion Matrix</h4>
+                                <div id="confusionMatrixChart" class="echart-box-small"></div>
+                            </div>
+                            
+                            <h3 class="section-title">Query-by-Query Logs</h3>
+                            <div class="table-container">
+                                <table>
+                                    <thead>
+                                        <tr>
+                                            <th>Query</th>
+                                            <th>True State</th>
+                                            <th>Predicted</th>
+                                            <th>Status</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="evalResultsTableBody">
+                                        <!-- Dynamic rows -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        
+                        <div class="eval-empty-state" id="evalEmptyState">
+                            <i data-lucide="line-chart" class="empty-icon"></i>
+                            <p>Launch an evaluation run on SQuAD v2 test subsets to measure precision, recall, hallucination rates, and plot the confusion matrix.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            
+        </main>
+        
+        <!-- Modal for API key -->
+        <div class="modal-backdrop hidden" id="apiKeyModal">
+            <div class="modal-surface">
+                <div class="modal-header">
+                    <h3>Configure Gemini API Key</h3>
+                    <button class="btn-icon" id="closeModalBtn"><i data-lucide="x"></i></button>
+                </div>
+                <div class="modal-body">
+                    <p class="text-sm text-muted mb-4">Provide a Google Gemini API Key to enable real LLM execution. The key will only be used in memory on your local server.</p>
+                    <div class="form-group">
+                        <label for="apiKeyInput">Gemini API Key</label>
+                        <input type="password" id="apiKeyInput" placeholder="AIzaSy..." required>
+                    </div>
+                </div>
+                <div class="modal-footer flex-end gap-3">
+                    <button class="btn btn-secondary" id="cancelModalBtn">Cancel</button>
+                    <button class="btn btn-primary" id="saveApiKeyBtn">Enable Real LLM</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Link JS -->
+    <script src="app.js"></script>
+</body>
+</html>

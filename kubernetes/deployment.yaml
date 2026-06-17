@@ -1,0 +1,76 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agentic-rag-service
+  namespace: ai-workloads
+  labels:
+    app: agentic-rag
+    tier: api
+spec:
+  replicas: 3
+  selector:
+    matchLabels:
+      app: agentic-rag
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: agentic-rag
+    spec:
+      containers:
+      - name: api-server
+        image: gcr.io/enterprise-ai-platform/agentic-rag:v1.0.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8000
+          name: http-port
+        
+        # Resource allocations based on performance testing and capacity planning.
+        # Sufficient CPU and RAM are allocated to handle concurrent vector searches
+        # and agent routing steps without latency degradation.
+        resources:
+          requests:
+            cpu: "500m"
+            memory: "1Gi"
+          limits:
+            cpu: "1000m"
+            memory: "2Gi"
+            
+        env:
+        # Load API keys securely from a Kubernetes Secret
+        - name: GEMINI_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: ai-platform-secrets
+              key: gemini-api-key
+              optional: true # Allows starting in simulated mode if secret is absent
+              
+        # Health probes to ensure system availability and automatic self-healing
+        livenessProbe:
+          httpGet:
+            path: /api/mode
+            port: http-port
+          initialDelaySeconds: 10
+          periodSeconds: 15
+          timeoutSeconds: 5
+        readinessProbe:
+          httpGet:
+            path: /api/mode
+            port: http-port
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 3
+          
+        # Harden container security contexts (non-root execution, readonly root filesystem, etc)
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: false # Required to write local pickle cache if not pre-baked
+          runAsNonRoot: true
+          runAsUser: 8888
+          capabilities:
+            drop:
+            - ALL

@@ -1,0 +1,67 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: agentic-rag-network-policy
+  namespace: ai-workloads
+spec:
+  podSelector:
+    matchLabels:
+      app: agentic-rag
+  policyTypes:
+  - Ingress
+  - Egress
+  
+  # Ingress Rules: Lock down incoming traffic
+  ingress:
+  # 1. Allow HTTP traffic from the Ingress Controller namespace/pods
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: ingress-nginx
+      podSelector:
+        matchLabels:
+          app.kubernetes.io/component: controller
+    ports:
+    - protocol: TCP
+      port: 8000
+  
+  # 2. Allow metrics scraping from Prometheus namespace/pods
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: monitoring
+      podSelector:
+        matchLabels:
+          app: prometheus
+    ports:
+    - protocol: TCP
+      port: 8000
+
+  # Egress Rules: Lock down outgoing traffic (Prevent Data Exfiltration)
+  egress:
+  # 1. Allow DNS lookups internally (kube-dns/coredns)
+  - to:
+    - namespaceSelector: {}
+      podSelector:
+        matchLabels:
+          k8s-app: kube-dns
+    ports:
+    - protocol: UDP
+      port: 53
+    - protocol: TCP
+      port: 53
+
+  # 2. Allow HTTPS egress to external LLM API endpoints (like generativelanguage.googleapis.com)
+  # In a production setup, we restrict egress to external networks via IP blocks
+  # or using an egress gateway. Here we allow outbound HTTPS traffic (port 443)
+  # but block outbound traffic to other internal namespaces to prevent lateral movement.
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+    ports:
+    - protocol: TCP
+      port: 443
