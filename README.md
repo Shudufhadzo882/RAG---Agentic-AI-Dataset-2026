@@ -29,7 +29,7 @@ graph TD
     end
     
     API --> UI[SPA Frontend Dashboard]
-    API --> Prom[/api/metrics Scraper]
+    API --> Prom["/api/metrics Scraper"]
 ```
 
 1. **Semantic Text Retrieval:** Converts contexts into TF-IDF term vectors utilizing lowercased ASCII unicode-normalization to resolve queries against similar words (e.g. matching "Beyonce" queries to "Beyoncé" paragraphs).
